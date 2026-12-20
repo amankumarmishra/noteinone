@@ -59,3 +59,44 @@ jobs:
           name: Noteinone-ipa
           path: build/Noteinone.ipa
           if-no-files-found: error
+
+  ui-tests:
+    name: UI tests (iPad simulator)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Boot an iPad simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | test("iOS-26")) | .value[] | select(.name | startswith("iPad Pro"))][0].udid')
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          # Boot before testing: a cold boot inside xcodebuild test can exceed the app launch timeout.
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+      - name: Run UI tests
+        env:
+          TEST_RUNNER_STRESS_PDF: ${{ runner.temp }}/Stress500.pdf
+        run: |
+          python3 UITests/make_stress_pdf.py "$TEST_RUNNER_STRESS_PDF" 500
+          set -o pipefail
+          mkdir -p build
+          xcodebuild test \
+            -project Noteinone.xcodeproj \
+            -scheme Noteinone \
+            -destination "id=$SIM_UDID" \
+            -resultBundlePath build/UITests.xcresult | tee build/ui-tests.log
+      - name: Check the 500-page memory budget (300 MB)
+        run: |
+          peak=$(grep -o 'Memory Peak Physical[^]]*\] average: [0-9.]*' build/ui-tests.log | grep -o '[0-9.]*$' | head -1)
+          if [ -z "$peak" ]; then echo "::error::No memory measurement found"; exit 1; fi
+          echo "Peak memory while scrolling 500 pages: ${peak} kB" | tee -a "$GITHUB_STEP_SUMMARY"
+          awk -v peak="$peak" 'BEGIN { exit !(peak <= 307200) }' || { echo "::error::Over the 300 MB budget"; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: UITests-xcresult
+          path: build/UITests.xcresult

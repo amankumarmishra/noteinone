@@ -1,5 +1,7 @@
 included:
   - App
+  - UITests
+  - AppTests
   - Packages/NoteinoneCore/Sources
   - Packages/NoteinoneCore/Tests
 excluded:

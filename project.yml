@@ -37,10 +37,36 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
         DEAD_CODE_STRIPPING: YES
+  NoteinoneUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+        excludes: ["*.py"]
+    dependencies:
+      - target: Noteinone
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "2"
+  NoteinoneTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [AppTests]
+    dependencies:
+      - target: Noteinone
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "2"
 schemes:
   Noteinone:
     build:
       targets:
         Noteinone: all
+        NoteinoneUITests: [test]
+        NoteinoneTests: [test]
+    test:
+      targets: [NoteinoneTests, NoteinoneUITests]
     archive:
       config: Release
