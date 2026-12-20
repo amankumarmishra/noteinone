@@ -1,7 +1,7 @@
 import Foundation
 
-/// File storage for imported documents: `<root>/docs/<id>/source.pdf`.
-/// The imported original is never modified; annotations are stored beside it.
+/// File storage: `<root>/docs/<id>/source.pdf` for imported PDFs and `<root>/ink/<id>/<page>.drawing` for ink.
+/// The imported original is never modified; ink is stored per page beside it.
 public struct DocumentFiles: Sendable {
     public let root: URL
 
@@ -26,9 +26,36 @@ public struct DocumentFiles: Sendable {
         return destination
     }
 
+    public func inkURL(for id: UUID, page: Int) -> URL {
+        inkDirectory(for: id).appending(path: "\(page).drawing")
+    }
+
+    /// Returns nil when the page has no ink yet.
+    public func loadInk(for id: UUID, page: Int) throws -> Data? {
+        let url = inkURL(for: id, page: page)
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return nil }
+        return try Data(contentsOf: url)
+    }
+
+    /// Writes atomically so a crash mid-save keeps the previous drawing. `nil` removes the page's ink.
+    public func saveInk(_ data: Data?, for id: UUID, page: Int) throws {
+        let url = inkURL(for: id, page: page)
+        guard let data else { return try removeIfPresent(url) }
+        try FileManager.default.createDirectory(at: inkDirectory(for: id), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+    }
+
     public func removeFiles(for id: UUID) throws {
-        let directory = directory(for: id)
-        guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
-        try FileManager.default.removeItem(at: directory)
+        try removeIfPresent(directory(for: id))
+        try removeIfPresent(inkDirectory(for: id))
+    }
+
+    private func inkDirectory(for id: UUID) -> URL {
+        root.appending(path: "ink/\(id.uuidString)", directoryHint: .isDirectory)
+    }
+
+    private func removeIfPresent(_ url: URL) throws {
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return }
+        try FileManager.default.removeItem(at: url)
     }
 }

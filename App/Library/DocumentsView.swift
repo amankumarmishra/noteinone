@@ -8,6 +8,7 @@ enum LibraryLayout: String {
 
 struct DocumentsView: View {
     @Environment(LibraryModel.self) private var library
+    @Environment(Workspace.self) private var workspace
     @AppStorage("libraryLayout") private var layout = LibraryLayout.grid
     @State private var isCreatingNotebook = false
     @State private var isImporting = false
@@ -19,8 +20,12 @@ struct DocumentsView: View {
     var body: some View {
         content
             .navigationTitle(library.title)
-            .navigationDestination(for: Document.self) { ReaderView(document: $0) }
             .toolbar {
+                if !workspace.tabs.isEmpty {
+                    ToolbarItem {
+                        Button("Open Tabs", systemImage: "square.on.square") { workspace.isPresented = true }
+                    }
+                }
                 ToolbarItem {
                     Picker("View as", selection: $layout) {
                         Label("Grid", systemImage: "square.grid.2x2").tag(LibraryLayout.grid)
@@ -60,7 +65,10 @@ struct DocumentsView: View {
                 titleVisibility: .visible,
                 presenting: deleting
             ) { document in
-                Button("Delete", role: .destructive) { library.delete(document) }
+                Button("Delete", role: .destructive) {
+                    workspace.close(document.id)
+                    library.delete(document)
+                }
             } message: { _ in
                 Text("This removes the document and its notes from this iPad. It can't be undone.")
             }
@@ -81,7 +89,7 @@ struct DocumentsView: View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 180, maximum: 200), spacing: 24)], spacing: 28) {
                     ForEach(library.items) { item in
-                        NavigationLink(value: item.document) { DocumentCard(item: item) }
+                        Button { workspace.open(item.document) } label: { DocumentCard(item: item) }
                             .buttonStyle(.plain)
                             .contextMenu { menu(for: item) }
                     }
@@ -90,7 +98,8 @@ struct DocumentsView: View {
             }
         } else {
             List(library.items) { item in
-                NavigationLink(value: item.document) { DocumentRow(item: item) }
+                Button { workspace.open(item.document) } label: { DocumentRow(item: item) }
+                    .tint(.primary)
                     .contextMenu { menu(for: item) }
             }
         }

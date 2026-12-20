@@ -34,6 +34,8 @@ public struct Document: Codable, Hashable, Identifiable, Sendable, FetchableReco
     public var template: PageTemplate?
     public var pageCount: Int
     public var isFavorite: Bool
+    /// Extends every page to the right so there is room to write beside the content.
+    public var hasWideMargin: Bool
     public var createdAt: Date
     public var updatedAt: Date
     public var openedAt: Date?
@@ -42,6 +44,8 @@ public struct Document: Codable, Hashable, Identifiable, Sendable, FetchableReco
         public static let folderID = Column(CodingKeys.folderID)
         public static let title = Column(CodingKeys.title)
         public static let isFavorite = Column(CodingKeys.isFavorite)
+        public static let hasWideMargin = Column(CodingKeys.hasWideMargin)
+        public static let pageCount = Column(CodingKeys.pageCount)
         public static let updatedAt = Column(CodingKeys.updatedAt)
         public static let openedAt = Column(CodingKeys.openedAt)
     }

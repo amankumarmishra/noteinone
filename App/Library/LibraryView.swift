@@ -3,9 +3,11 @@ import SwiftUI
 
 struct LibraryView: View {
     @Environment(LibraryModel.self) private var library
+    @Environment(Workspace.self) private var workspace
 
     var body: some View {
         @Bindable var library = library
+        @Bindable var workspace = workspace
         NavigationSplitView {
             SidebarView()
         } detail: {
@@ -13,10 +15,18 @@ struct LibraryView: View {
                 DocumentsView()
             }
         }
-        .alert("Something went wrong", isPresented: .presence(of: $library.errorMessage)) {
+        .fullScreenCover(isPresented: $workspace.isPresented) { WorkspaceView() }
+        // While the workspace covers the library, the workspace shows errors instead.
+        .errorAlert(workspace.isPresented ? .constant(nil) : $library.errorMessage)
+    }
+}
+
+extension View {
+    func errorAlert(_ message: Binding<String?>) -> some View {
+        alert("Something went wrong", isPresented: .presence(of: message)) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(library.errorMessage ?? "")
+            Text(message.wrappedValue ?? "")
         }
     }
 }

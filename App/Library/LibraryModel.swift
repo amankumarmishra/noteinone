@@ -103,11 +103,14 @@ final class LibraryModel {
 
     // MARK: Actions
 
-    private func perform(_ action: () throws -> Void) {
+    /// Runs a library action, showing its error instead of throwing. Returns nil when it failed.
+    @discardableResult
+    private func perform<T>(_ action: () throws -> T) -> T? {
         do {
-            try action()
+            return try action()
         } catch {
             errorMessage = error.localizedDescription
+            return nil
         }
     }
 
@@ -152,6 +155,24 @@ final class LibraryModel {
 
     func markOpened(_ document: Document) {
         perform { try database.markOpened(document.id) }
+    }
+
+    func markEdited(_ id: UUID) {
+        perform { try database.markEdited(id) }
+    }
+
+    func document(_ id: UUID) -> Document? {
+        perform { try database.document(id) } ?? nil
+    }
+
+    /// Returns the new page count, or nil when it failed.
+    func addNotebookPage(_ id: UUID) -> Int? {
+        perform { try database.addNotebookPage(id) }
+    }
+
+    /// Returns whether the change was saved.
+    func setWideMargin(_ id: UUID, _ isOn: Bool) -> Bool {
+        perform { try database.setWideMargin(id, isOn) } != nil
     }
 
     func delete(_ document: Document) {

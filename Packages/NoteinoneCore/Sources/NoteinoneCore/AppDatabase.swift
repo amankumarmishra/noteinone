@@ -55,6 +55,11 @@ public struct AppDatabase: Sendable {
                 table.primaryKey(["documentID", "tagID"])
             }
         }
+        migrator.registerMigration("v2") { db in
+            try db.alter(table: "document") { table in
+                table.add(column: "hasWideMargin", .boolean).notNull().defaults(to: false)
+            }
+        }
         return migrator
     }
 }

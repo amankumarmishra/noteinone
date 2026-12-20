@@ -22,4 +22,23 @@ struct DocumentFilesTests {
         #expect(!FileManager.default.fileExists(atPath: files.directory(for: id).path(percentEncoded: false)))
         try files.removeFiles(for: id) // removing twice is harmless
     }
+
+    @Test func inkIsSavedPerPageAndRemovedWithTheDocument() throws {
+        let sandbox = FileManager.default.temporaryDirectory.appending(path: "noteinone-ink-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+        let files = DocumentFiles(root: sandbox)
+        let id = UUID()
+
+        #expect(try files.loadInk(for: id, page: 0) == nil)
+        try files.saveInk(Data([1, 2, 3]), for: id, page: 0)
+        try files.saveInk(Data([4]), for: id, page: 7)
+        #expect(try files.loadInk(for: id, page: 0) == Data([1, 2, 3]))
+        #expect(try files.loadInk(for: id, page: 7) == Data([4]))
+
+        try files.saveInk(nil, for: id, page: 7)
+        #expect(try files.loadInk(for: id, page: 7) == nil)
+
+        try files.removeFiles(for: id)
+        #expect(try files.loadInk(for: id, page: 0) == nil)
+    }
 }

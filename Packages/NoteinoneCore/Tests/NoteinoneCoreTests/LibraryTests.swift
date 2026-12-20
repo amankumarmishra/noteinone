@@ -81,6 +81,20 @@ struct LibraryTests {
         #expect(try items(.all).isEmpty)
     }
 
+    @Test func notebookPagesMarginAndEditsAreSaved() throws {
+        let doc = try db.createNotebook(title: "Lab", cover: .green, template: .grid, now: Date(timeIntervalSince1970: 1))
+        let other = try db.createNotebook(title: "Other", cover: .green, template: .grid, now: Date(timeIntervalSince1970: 2))
+
+        #expect(try db.addNotebookPage(doc.id) == 2)
+        try db.setWideMargin(doc.id, true)
+        #expect(try db.document(doc.id)?.pageCount == 2)
+        #expect(try db.document(doc.id)?.hasWideMargin == true)
+
+        try db.markEdited(other.id, at: Date(timeIntervalSince1970: 3))
+        try db.markEdited(doc.id, at: Date(timeIntervalSince1970: 4))
+        #expect(try items(.all).map(\.id) == [doc.id, other.id])
+    }
+
     @Test func folderTreeNestsChildrenAndMarksLeaves() {
         let root = Folder(id: UUID(), parentID: nil, name: "Biology", createdAt: .now)
         let child = Folder(id: UUID(), parentID: root.id, name: "Genetics", createdAt: .now)
