@@ -152,6 +152,20 @@ extension AppDatabase {
         }
     }
 
+    /// Inserts a blank page into a notebook of `pageCount` pages at `index` (`pageCount` appends),
+    /// moving later pages' ink along with them. Returns the new page count.
+    @discardableResult
+    public func insertNotebookPage(_ id: UUID, at index: Int, pageCount: Int, files: DocumentFiles) throws -> Int {
+        precondition((0...pageCount).contains(index), "Page \(index) is outside 0...\(pageCount)")
+        try files.shiftInk(for: id, pages: index..<pageCount, by: 1)
+        do {
+            return try addNotebookPage(id)
+        } catch {
+            try? files.shiftInk(for: id, pages: (index + 1)..<(pageCount + 1), by: -1)
+            throw error
+        }
+    }
+
     public func setWideMargin(_ id: UUID, _ isOn: Bool) throws {
         try writer.write { _ = try Document.filter(id: id).updateAll($0, Document.Columns.hasWideMargin.set(to: isOn)) }
     }

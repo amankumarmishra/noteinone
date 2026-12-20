@@ -6,7 +6,8 @@ import SwiftUI
 /// PDFKit pages with a PencilKit canvas over each visible page. PDFKit creates a page's canvas when it
 /// scrolls in and drops it when it scrolls out, so memory stays flat however long the document is.
 struct PageCanvasView: UIViewRepresentable {
-    let documentID: UUID
+    /// Owned by the reader, which also asks it to insert pages.
+    let coordinator: InkCoordinator
     let pdf: PDFDocument
     let isDrawing: Bool
     let isHorizontal: Bool
@@ -14,10 +15,9 @@ struct PageCanvasView: UIViewRepresentable {
     let hasWideMargin: Bool
     /// Passed so a notebook page added while the margin is wide gets widened too.
     let pageCount: Int
-    let library: LibraryModel
 
     func makeCoordinator() -> InkCoordinator {
-        InkCoordinator(documentID: documentID, library: library)
+        coordinator
     }
 
     func makeUIView(context: Context) -> ReaderContainerView {
@@ -90,12 +90,13 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
     weak var pdfView: PDFView?
     private var isDrawing = false
     private var hasWideMargin = false
-    /// Canvases of the pages on screen, by page index.
-    private var canvases: [Int: PKCanvasView] = [:]
+    /// Pages on screen and their canvases. Keyed by page object, not number, so inserting a page
+    /// doesn't attach ink to the wrong page; the page number is looked up when saving.
+    private var visible: [ObjectIdentifier: (page: PDFPage, canvas: PKCanvasView)] = [:]
     /// Unsaved pages, each with a short debounce so a save doesn't run on every stroke.
-    private var pendingSaves: [Int: Task<Void, Never>] = [:]
+    private var pendingSaves: [ObjectIdentifier: Task<Void, Never>] = [:]
     /// Each page's own boxes, kept so the wide margin can be removed again.
-    private var originalBoxes: [Int: (media: CGRect, crop: CGRect)] = [:]
+    private var originalBoxes: [ObjectIdentifier: (media: CGRect, crop: CGRect)] = [:]
 
     init(documentID: UUID, library: LibraryModel) {
         self.documentID = documentID
@@ -115,7 +116,6 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
         canvas.isOpaque = false
         canvas.drawingPolicy = .default
         canvas.isScrollEnabled = false
-        canvas.tag = index // shortcut: page index identifies the ink file; revisit when pages can be reordered (M3).
         do {
             if let data = try library.files.loadInk(for: documentID, page: index) {
                 canvas.drawing = try PKDrawing(data: data)
@@ -127,24 +127,24 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
         canvas.tool = currentTool
         canvas.isUserInteractionEnabled = isDrawing
         toolPicker.addObserver(canvas)
-        canvases[index] = canvas
+        visible[ObjectIdentifier(page)] = (page, canvas)
         return canvas
     }
 
     func pdfView(_ view: PDFView, willEndDisplayingOverlayView overlayView: UIView, for page: PDFPage) {
-        guard let canvas = overlayView as? PKCanvasView else { return }
-        if pendingSaves[canvas.tag] != nil { save(page: canvas.tag) }
-        toolPicker.removeObserver(canvas)
-        canvases[canvas.tag] = nil
+        let key = ObjectIdentifier(page)
+        if pendingSaves[key] != nil { save(key) }
+        if let canvas = overlayView as? PKCanvasView { toolPicker.removeObserver(canvas) }
+        visible[key] = nil
     }
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-        let page = canvasView.tag
-        pendingSaves[page]?.cancel()
-        pendingSaves[page] = Task { [weak self] in
+        guard let key = visible.first(where: { $0.value.canvas === canvasView })?.key else { return }
+        pendingSaves[key]?.cancel()
+        pendingSaves[key] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
-            self?.save(page: page)
+            self?.save(key)
         }
     }
 
@@ -161,19 +161,21 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
     // MARK: Saving
 
     @objc func saveAll() {
-        for page in pendingSaves.keys {
-            save(page: page)
+        for key in pendingSaves.keys {
+            save(key)
         }
     }
 
-    private func save(page: Int) {
-        pendingSaves.removeValue(forKey: page)?.cancel()
-        guard let drawing = canvases[page]?.drawing else { return }
+    private func save(_ key: ObjectIdentifier) {
+        pendingSaves.removeValue(forKey: key)?.cancel()
+        guard let (page, canvas) = visible[key], let pdf = page.document else { return }
+        let index = pdf.index(for: page)
+        let drawing = canvas.drawing
         do {
-            try library.files.saveInk(drawing.strokes.isEmpty ? nil : drawing.dataRepresentation(), for: documentID, page: page)
+            try library.files.saveInk(drawing.strokes.isEmpty ? nil : drawing.dataRepresentation(), for: documentID, page: index)
             library.markEdited(documentID)
         } catch {
-            library.errorMessage = "The ink on page \(page + 1) couldn't be saved: \(error.localizedDescription)"
+            library.errorMessage = "The ink on page \(index + 1) couldn't be saved: \(error.localizedDescription)"
         }
     }
 
@@ -183,7 +185,7 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
         guard isOn != isDrawing else { return }
         isDrawing = isOn
         pdfView?.isInMarkupMode = isOn
-        for canvas in canvases.values {
+        for (_, canvas) in visible.values {
             canvas.isUserInteractionEnabled = isOn
         }
         toolPicker.setVisible(isOn, forFirstResponder: responder)
@@ -197,8 +199,9 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
         hasWideMargin = isOn
         for index in 0..<pdf.pageCount {
             guard let page = pdf.page(at: index) else { continue }
-            let original = originalBoxes[index] ?? (page.bounds(for: .mediaBox), page.bounds(for: .cropBox))
-            originalBoxes[index] = original
+            let key = ObjectIdentifier(page)
+            let original = originalBoxes[key] ?? (page.bounds(for: .mediaBox), page.bounds(for: .cropBox))
+            originalBoxes[key] = original
             if isOn {
                 var crop = original.crop
                 crop.size.width *= 1.5
@@ -210,5 +213,22 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
             }
         }
         pdfView.layoutDocumentView()
+    }
+
+    // MARK: Notebook pages
+
+    /// Adds a page in the notebook's style at the end, or right after the page on screen,
+    /// and scrolls to it. Returns the new page count, or nil when it couldn't be saved.
+    func addNotebookPage(_ document: Document, afterCurrentPage: Bool) -> Int? {
+        guard let pdfView, let pdf = pdfView.document else { return nil }
+        var index = pdf.pageCount
+        if afterCurrentPage, let current = pdfView.currentPage {
+            index = pdf.index(for: current) + 1
+        }
+        guard let count = library.insertNotebookPage(document.id, at: index, pageCount: pdf.pageCount) else { return nil }
+        let page = ReaderDocument.notebookPage(document)
+        pdf.insert(page, at: index)
+        pdfView.go(to: page)
+        return count
     }
 }

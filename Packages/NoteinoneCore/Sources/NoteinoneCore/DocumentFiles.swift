@@ -45,6 +45,17 @@ public struct DocumentFiles: Sendable {
         try data.write(to: url, options: .atomic)
     }
 
+    /// Moves the ink of `pages` by `offset` page numbers, so ink stays with its page when pages are inserted.
+    /// Works from the far end so no file is overwritten.
+    public func shiftInk(for id: UUID, pages: Range<Int>, by offset: Int) throws {
+        let order = offset > 0 ? Array(pages.reversed()) : Array(pages)
+        for page in order {
+            let source = inkURL(for: id, page: page)
+            guard FileManager.default.fileExists(atPath: source.path(percentEncoded: false)) else { continue }
+            try FileManager.default.moveItem(at: source, to: inkURL(for: id, page: page + offset))
+        }
+    }
+
     public func removeFiles(for id: UUID) throws {
         try removeIfPresent(directory(for: id))
         try removeIfPresent(inkDirectory(for: id))

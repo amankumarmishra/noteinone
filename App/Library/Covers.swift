@@ -1,7 +1,8 @@
 import NoteinoneCore
 import SwiftUI
 
-/// Library cover: a coloured notebook with its title label, or the first page of a PDF.
+/// Library cover: a coloured notebook with its title label, or the first page of a PDF at its real shape.
+/// Covers sit on the bottom of their slot, so portrait and landscape cards line up along one edge.
 struct CoverView: View {
     let document: Document
     var showsLabel = true
@@ -11,15 +12,22 @@ struct CoverView: View {
             switch document.kind {
             case .notebook:
                 NotebookCover(title: document.title, color: (document.cover ?? .slate).color, showsLabel: showsLabel)
+                    .framedCover(radius: radius)
             case .pdf:
-                PDFThumbnail(id: document.id)
+                PDFThumbnail(id: document.id, radius: radius)
             }
         }
-        .clipShape(.rect(cornerRadius: showsLabel ? 10 : 6))
-        .overlay {
-            RoundedRectangle(cornerRadius: showsLabel ? 10 : 6).strokeBorder(Color(.separator))
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .accessibilityHidden(true)
+    }
+
+    private var radius: CGFloat { showsLabel ? 10 : 6 }
+}
+
+private extension View {
+    func framedCover(radius: CGFloat) -> some View {
+        clipShape(.rect(cornerRadius: radius))
+            .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Color(.separator)) }
     }
 }
 
@@ -52,15 +60,24 @@ private struct NotebookCover: View {
 private struct PDFThumbnail: View {
     @Environment(LibraryModel.self) private var library
     let id: UUID
+    let radius: CGFloat
     @State private var image: UIImage?
 
     var body: some View {
-        ZStack {
-            Color.paper
+        Group {
             if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+                // White behind the page: PDFs with a transparent background would otherwise look blank in dark mode.
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .background(Color.paper)
+                    .framedCover(radius: radius)
             } else {
-                Image(systemName: "doc.text").font(.largeTitle).foregroundStyle(.tertiary)
+                ZStack {
+                    Color.paper
+                    Image(systemName: "doc.text").font(.largeTitle).foregroundStyle(.tertiary)
+                }
+                .framedCover(radius: radius)
             }
         }
         .task(id: id) { image = await library.thumbnail(for: id) }

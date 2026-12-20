@@ -8,6 +8,7 @@ struct ReaderView: View {
     let documentID: UUID
     @State private var document: Document?
     @State private var pdf: PDFDocument?
+    @State private var ink: InkCoordinator?
     @State private var loadError: String?
     @State private var isDrawing = false
     @AppStorage("readerShowsThumbnails") private var showsThumbnails = false
@@ -24,11 +25,10 @@ struct ReaderView: View {
 
     @ViewBuilder
     private var content: some View {
-        if let document, let pdf {
+        if let document, let pdf, let ink {
             PageCanvasView(
-                documentID: document.id, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
-                showsThumbnails: showsThumbnails, hasWideMargin: document.hasWideMargin,
-                pageCount: document.pageCount, library: library
+                coordinator: ink, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
+                showsThumbnails: showsThumbnails, hasWideMargin: document.hasWideMargin, pageCount: document.pageCount
             )
             .ignoresSafeArea(edges: .bottom)
         } else if let loadError {
@@ -48,7 +48,16 @@ struct ReaderView: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if document?.kind == .notebook {
-                Button("Add Page", systemImage: "plus.rectangle.portrait", action: addPage)
+                Menu {
+                    Button("Add Page at End", systemImage: "plus.rectangle.portrait") { addPage(afterCurrentPage: false) }
+                    Button("Insert Page After This One", systemImage: "rectangle.portrait.badge.plus") {
+                        addPage(afterCurrentPage: true)
+                    }
+                } label: {
+                    Label("Add Page", systemImage: "plus")
+                } primaryAction: {
+                    addPage(afterCurrentPage: false)
+                }
             }
             Menu {
                 Toggle("Scroll Horizontally", systemImage: "arrow.left.and.right", isOn: $isHorizontal)
@@ -84,6 +93,7 @@ struct ReaderView: View {
         }
         do {
             pdf = try ReaderDocument.load(found, files: library.files)
+            ink = InkCoordinator(documentID: found.id, library: library)
             document = found
             library.markOpened(found)
         } catch {
@@ -91,9 +101,9 @@ struct ReaderView: View {
         }
     }
 
-    private func addPage() {
-        guard let document, let pdf, let count = library.addNotebookPage(document.id) else { return }
-        pdf.insert(ReaderDocument.notebookPage(document), at: pdf.pageCount)
+    /// The "+" button appends; holding it offers inserting after the page on screen.
+    private func addPage(afterCurrentPage: Bool) {
+        guard let document, let count = ink?.addNotebookPage(document, afterCurrentPage: afterCurrentPage) else { return }
         self.document?.pageCount = count
     }
 }

@@ -166,8 +166,8 @@ final class LibraryModel {
     }
 
     /// Returns the new page count, or nil when it failed.
-    func addNotebookPage(_ id: UUID) -> Int? {
-        perform { try database.addNotebookPage(id) }
+    func insertNotebookPage(_ id: UUID, at index: Int, pageCount: Int) -> Int? {
+        perform { try database.insertNotebookPage(id, at: index, pageCount: pageCount, files: files) }
     }
 
     /// Returns whether the change was saved.
@@ -219,10 +219,18 @@ final class LibraryModel {
         if let cached = thumbnails.object(forKey: id as NSUUID) { return cached }
         let url = files.pdfURL(for: id)
         let image = await Task.detached(priority: .utility) {
-            PDFDocument(url: url)?.page(at: 0)?.thumbnail(of: CGSize(width: 360, height: 480), for: .cropBox)
+            Self.renderThumbnail(of: url, fitting: CGSize(width: 360, height: 480))
         }.value
         if let image { thumbnails.setObject(image, forKey: id as NSUUID) }
         return image
+    }
+
+    /// Renders the first page at its real shape: rotation applied, scaled to fit without stretching or cropping.
+    nonisolated static func renderThumbnail(of url: URL, fitting bounds: CGSize) -> UIImage? {
+        guard let page = PDFDocument(url: url)?.page(at: 0) else { return nil }
+        let size = PageGeometry.fittedSize(of: page.bounds(for: .cropBox).size, rotation: page.rotation, in: bounds)
+        guard size != .zero else { return nil }
+        return page.thumbnail(of: size, for: .cropBox)
     }
 }
 
