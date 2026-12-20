@@ -1,0 +1,11 @@
+included:
+  - App
+  - Packages/NoteinoneCore/Sources
+  - Packages/NoteinoneCore/Tests
+excluded:
+  - Packages/NoteinoneCore/.build
+line_length:
+  warning: 130
+  error: 160
+identifier_name:
+  excluded: [db, id, x, y]
