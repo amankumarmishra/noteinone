@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+
+# Xcode (the project file is generated from project.yml by XcodeGen)
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Python tooling
+venv/
+__pycache__/
