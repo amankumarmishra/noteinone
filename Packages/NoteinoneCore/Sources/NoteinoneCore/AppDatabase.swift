@@ -60,6 +60,7 @@ public struct AppDatabase: Sendable {
                 table.add(column: "hasWideMargin", .boolean).notNull().defaults(to: false)
             }
         }
+        migrator.registerMigration("v3-pageMap", migrate: migratePageMap)
         return migrator
     }
 }

@@ -23,30 +23,6 @@ struct DocumentFilesTests {
         try files.removeFiles(for: id) // removing twice is harmless
     }
 
-    @Test func insertingANotebookPageKeepsInkWithItsPage() throws {
-        let sandbox = FileManager.default.temporaryDirectory.appending(path: "noteinone-insert-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: sandbox) }
-        let files = DocumentFiles(root: sandbox)
-        let db = try AppDatabase.inMemory()
-        let notebook = try db.createNotebook(title: "Lab", cover: .blue, template: .ruled)
-        try db.addNotebookPage(notebook.id)
-        try db.addNotebookPage(notebook.id)
-        for page in 0..<3 {
-            try files.saveInk(Data([UInt8(page)]), for: notebook.id, page: page)
-        }
-
-        // Insert after page 1 (index 0), then append at the end.
-        #expect(try db.insertNotebookPage(notebook.id, at: 1, pageCount: 3, files: files) == 4)
-        #expect(try db.insertNotebookPage(notebook.id, at: 4, pageCount: 4, files: files) == 5)
-
-        #expect(try db.document(notebook.id)?.pageCount == 5)
-        #expect(try files.loadInk(for: notebook.id, page: 0) == Data([0]))
-        #expect(try files.loadInk(for: notebook.id, page: 1) == nil)
-        #expect(try files.loadInk(for: notebook.id, page: 2) == Data([1]))
-        #expect(try files.loadInk(for: notebook.id, page: 3) == Data([2]))
-        #expect(try files.loadInk(for: notebook.id, page: 4) == nil)
-    }
-
     @Test func inkIsSavedPerPageAndRemovedWithTheDocument() throws {
         let sandbox = FileManager.default.temporaryDirectory.appending(path: "noteinone-ink-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: sandbox) }

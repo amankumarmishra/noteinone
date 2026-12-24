@@ -137,6 +137,11 @@ struct DocumentsView: View {
                 taggingWithNewTag = document
             }
         }
+        ShareLink(
+            item: ExportedPDF(document: document, files: library.files, watermark: ""), preview: SharePreview(document.title)
+        ) {
+            Label("Export PDF", systemImage: "square.and.arrow.up")
+        }
         Divider()
         Button("Delete", systemImage: "trash", role: .destructive) { deleting = document }
     }

@@ -99,7 +99,7 @@ extension AppDatabase {
     ) throws -> Document {
         let document = Document(
             id: UUID(), folderID: folderID, kind: .notebook, title: try validName(title), cover: cover,
-            template: template, pageCount: 1, isFavorite: false, hasWideMargin: false,
+            template: template, pageCount: 1, pages: [.template(template)], isFavorite: false, hasWideMargin: false,
             createdAt: now, updatedAt: now, openedAt: nil
         )
         try writer.write { try document.insert($0) }
@@ -113,7 +113,7 @@ extension AppDatabase {
     ) throws -> Document {
         let document = Document(
             id: id, folderID: folderID, kind: .pdf, title: try validName(title), cover: nil, template: nil,
-            pageCount: pageCount, isFavorite: false, hasWideMargin: false,
+            pageCount: pageCount, pages: (0..<pageCount).map(PageSlot.source), isFavorite: false, hasWideMargin: false,
             createdAt: now, updatedAt: now, openedAt: nil
         )
         try writer.write { try document.insert($0) }
@@ -139,31 +139,6 @@ extension AppDatabase {
 
     public func document(_ id: UUID) throws -> Document? {
         try writer.read { try Document.fetchOne($0, id: id) }
-    }
-
-    /// Appends a blank page to a notebook and returns the new page count.
-    @discardableResult
-    public func addNotebookPage(_ id: UUID, now: Date = .now) throws -> Int {
-        try writer.write { db in
-            _ = try Document.filter(id: id).updateAll(
-                db, Document.Columns.pageCount += 1, Document.Columns.updatedAt.set(to: now)
-            )
-            return try Int.fetchOne(db, Document.select(Document.Columns.pageCount).filter(id: id)) ?? 0
-        }
-    }
-
-    /// Inserts a blank page into a notebook of `pageCount` pages at `index` (`pageCount` appends),
-    /// moving later pages' ink along with them. Returns the new page count.
-    @discardableResult
-    public func insertNotebookPage(_ id: UUID, at index: Int, pageCount: Int, files: DocumentFiles) throws -> Int {
-        precondition((0...pageCount).contains(index), "Page \(index) is outside 0...\(pageCount)")
-        try files.shiftInk(for: id, pages: index..<pageCount, by: 1)
-        do {
-            return try addNotebookPage(id)
-        } catch {
-            try? files.shiftInk(for: id, pages: (index + 1)..<(pageCount + 1), by: -1)
-            throw error
-        }
     }
 
     public func setWideMargin(_ id: UUID, _ isOn: Bool) throws {

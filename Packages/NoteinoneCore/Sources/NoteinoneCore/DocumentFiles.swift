@@ -1,7 +1,8 @@
 import Foundation
 
-/// File storage: `<root>/docs/<id>/source.pdf` for imported PDFs and `<root>/ink/<id>/<page>.drawing` for ink.
-/// The imported original is never modified; ink is stored per page beside it.
+/// File storage: `<root>/docs/<id>/source.pdf` for imported PDFs, `<root>/ink/<id>/<page>.drawing` for ink and
+/// `<root>/annotations/<id>/<page>.data` for annotations. The imported original is never modified; page data is
+/// stored per page beside it, numbered in display order.
 public struct DocumentFiles: Sendable {
     public let root: URL
 
@@ -45,24 +46,48 @@ public struct DocumentFiles: Sendable {
         try data.write(to: url, options: .atomic)
     }
 
-    /// Moves the ink of `pages` by `offset` page numbers, so ink stays with its page when pages are inserted.
-    /// Works from the far end so no file is overwritten.
-    public func shiftInk(for id: UUID, pages: Range<Int>, by offset: Int) throws {
-        let order = offset > 0 ? Array(pages.reversed()) : Array(pages)
-        for page in order {
-            let source = inkURL(for: id, page: page)
-            guard FileManager.default.fileExists(atPath: source.path(percentEncoded: false)) else { continue }
-            try FileManager.default.moveItem(at: source, to: inkURL(for: id, page: page + offset))
+    /// Renumbers every page's files (ink and annotations) after a page edit: the files of page `old` move to
+    /// `newIndex(old)`, or are deleted when it is nil. Moves go through temporary names so none is overwritten.
+    public func renumberPages(for id: UUID, _ newIndex: (Int) -> Int?) throws {
+        // shortcut: a crash between the two passes leaves `.renumbering` files behind; recover them if that is seen.
+        let manager = FileManager.default
+        for folder in Self.pageFolders {
+            let directory = pageDirectory(folder, for: id)
+            guard manager.fileExists(atPath: directory.path(percentEncoded: false)) else { continue }
+            var staged: [(from: URL, to: URL)] = []
+            for file in try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+                guard let page = Int(file.deletingPathExtension().lastPathComponent) else { continue }
+                guard let target = newIndex(page) else {
+                    try manager.removeItem(at: file)
+                    continue
+                }
+                guard target != page else { continue }
+                let temporary = file.appendingPathExtension("renumbering")
+                try manager.moveItem(at: file, to: temporary)
+                staged.append((temporary, directory.appending(path: "\(target).\(file.pathExtension)")))
+            }
+            for move in staged {
+                try manager.moveItem(at: move.from, to: move.to)
+            }
         }
     }
 
     public func removeFiles(for id: UUID) throws {
         try removeIfPresent(directory(for: id))
-        try removeIfPresent(inkDirectory(for: id))
+        for folder in Self.pageFolders {
+            try removeIfPresent(pageDirectory(folder, for: id))
+        }
+    }
+
+    /// Folders holding one file per page, named `<folder>/<id>/<page>.<extension>`.
+    static let pageFolders = ["ink", "annotations"]
+
+    private func pageDirectory(_ folder: String, for id: UUID) -> URL {
+        root.appending(path: "\(folder)/\(id.uuidString)", directoryHint: .isDirectory)
     }
 
     private func inkDirectory(for id: UUID) -> URL {
-        root.appending(path: "ink/\(id.uuidString)", directoryHint: .isDirectory)
+        pageDirectory("ink", for: id)
     }
 
     private func removeIfPresent(_ url: URL) throws {
