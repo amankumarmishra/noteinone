@@ -67,6 +67,9 @@ struct ReaderView: View {
             } primaryAction: {
                 addPage(document?.template ?? .blank, afterCurrentPage: false)
             }
+            if let document {
+                ExportButton(document: document, files: library.files) { ink?.saveAll() }
+            }
             Menu {
                 Toggle("Scroll Horizontally", systemImage: "arrow.left.and.right", isOn: $isHorizontal)
                 Toggle("Wide Margin", systemImage: "rectangle.righthalf.inset.filled", isOn: wideMargin)
