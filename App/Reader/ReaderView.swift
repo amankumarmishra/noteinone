@@ -9,6 +9,7 @@ struct ReaderView: View {
     @State private var document: Document?
     @State private var pdf: PDFDocument?
     @State private var ink: InkCoordinator?
+    @State private var forms: FormCoordinator?
     @State private var loadError: String?
     @State private var isDrawing = false
     @AppStorage("readerShowsThumbnails") private var showsThumbnails = false
@@ -21,13 +22,14 @@ struct ReaderView: View {
             content
         }
         .task(id: documentID) { load() }
+        .onDisappear { forms?.save() }
     }
 
     @ViewBuilder
     private var content: some View {
         if let document, let pdf, let ink {
             PageCanvasView(
-                coordinator: ink, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
+                coordinator: ink, forms: forms, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
                 showsThumbnails: showsThumbnails, hasWideMargin: document.hasWideMargin, pageCount: document.pageCount
             )
             .ignoresSafeArea(edges: .bottom)
@@ -92,7 +94,9 @@ struct ReaderView: View {
             return
         }
         do {
-            pdf = try ReaderDocument.load(found, files: library.files)
+            let loaded = try ReaderDocument.load(found, files: library.files)
+            forms = FormCoordinator(pdf: loaded, documentID: found.id, library: library)
+            pdf = loaded
             ink = InkCoordinator(documentID: found.id, library: library)
             document = found
             library.markOpened(found)

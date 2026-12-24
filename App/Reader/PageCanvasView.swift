@@ -8,6 +8,8 @@ import SwiftUI
 struct PageCanvasView: UIViewRepresentable {
     /// Owned by the reader, which also asks it to insert pages.
     let coordinator: InkCoordinator
+    /// Nil when the PDF has no form fields.
+    let forms: FormCoordinator?
     let pdf: PDFDocument
     let isDrawing: Bool
     let isHorizontal: Bool
@@ -26,6 +28,7 @@ struct PageCanvasView: UIViewRepresentable {
         pdfView.pageOverlayViewProvider = context.coordinator
         pdfView.document = pdf
         context.coordinator.pdfView = pdfView
+        forms?.observeEdits(in: pdfView)
         return container
     }
 
