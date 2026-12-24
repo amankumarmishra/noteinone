@@ -95,7 +95,7 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
     private var hasWideMargin = false
     /// Pages on screen and their canvases. Keyed by page object, not number, so inserting a page
     /// doesn't attach ink to the wrong page; the page number is looked up when saving.
-    private var visible: [ObjectIdentifier: (page: PDFPage, canvas: PKCanvasView)] = [:]
+    private(set) var visible: [ObjectIdentifier: (page: PDFPage, canvas: PKCanvasView)] = [:]
     /// Unsaved pages, each with a short debounce so a save doesn't run on every stroke.
     private var pendingSaves: [ObjectIdentifier: Task<Void, Never>] = [:]
     /// Each page's own boxes, kept so the wide margin can be removed again.

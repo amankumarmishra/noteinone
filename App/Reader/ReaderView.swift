@@ -1,5 +1,6 @@
 import NoteinoneCore
 import PDFKit
+import PencilKit
 import SwiftUI
 
 /// One document pane: a header row with its controls, then the pages. Two panes sit side by side in split view.
@@ -10,6 +11,7 @@ struct ReaderView: View {
     @State private var pdf: PDFDocument?
     @State private var ink: InkCoordinator?
     @State private var forms: FormCoordinator?
+    @State private var placingSignature: PKDrawing?
     @State private var loadError: String?
     @State private var isDrawing = false
     @AppStorage("readerShowsThumbnails") private var showsThumbnails = false
@@ -33,6 +35,7 @@ struct ReaderView: View {
                 showsThumbnails: showsThumbnails, hasWideMargin: document.hasWideMargin, pageCount: document.pageCount
             )
             .ignoresSafeArea(edges: .bottom)
+            .overlay { SignaturePlacementOverlay(signature: $placingSignature, ink: ink) }
         } else if let loadError {
             ContentUnavailableView("Can't open this document", systemImage: "doc.questionmark", description: Text(loadError))
         } else {
@@ -67,6 +70,7 @@ struct ReaderView: View {
             } label: {
                 Label("View Options", systemImage: "ellipsis.circle")
             }
+            SignaturesButton { placingSignature = $0 }
             Toggle(isOn: $isDrawing) {
                 Label("Draw", systemImage: "pencil.tip.crop.circle")
             }
