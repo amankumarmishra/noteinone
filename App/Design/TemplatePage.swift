@@ -27,12 +27,15 @@ extension PageTemplate {
             addHorizontalLines(to: context, size: size, from: gap * 2, gap: gap)
             stroke(context, color: rule)
         case .grid:
-            addHorizontalLines(to: context, size: size, from: gap, gap: gap)
-            for x in stride(from: gap, to: size.width, by: gap) {
+            // 5 mm squares (43 across a Letter page) in hairline, pale blue-grey lines, so ink stands out on top.
+            let cell = size.width / 43
+            addHorizontalLines(to: context, size: size, from: cell, gap: cell)
+            for x in stride(from: cell, to: size.width, by: cell) {
                 context.move(to: CGPoint(x: x, y: 0))
                 context.addLine(to: CGPoint(x: x, y: size.height))
             }
-            stroke(context, color: UIColor(Color(hex: 0xE0E0E0)).cgColor)
+            context.setLineWidth(max(size.width / 1224, 0.25)) // 0.5 pt on a full page
+            stroke(context, color: UIColor(Color(hex: 0xDDE4EB)).cgColor)
         case .dot:
             let radius = max(size.width / 600, 0.6)
             context.setFillColor(UIColor(Color(hex: 0xAAAAAA)).cgColor)
