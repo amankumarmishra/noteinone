@@ -1,8 +1,8 @@
 import Foundation
 
-/// File storage: `<root>/docs/<id>/source.pdf` for imported PDFs, `<root>/ink/<id>/<page>.drawing` for ink and
-/// `<root>/annotations/<id>/<page>.data` for annotations. The imported original is never modified; page data is
-/// stored per page beside it, numbered in display order.
+/// File storage: `<root>/docs/<id>/source.pdf` for imported PDFs, `<root>/docs/<id>/form.json` for filled-in form
+/// values, `<root>/ink/<id>/<page>.drawing` for ink and `<root>/annotations/<id>/<page>.data` for annotations.
+/// The imported original is never modified; page data is stored per page beside it, numbered in display order.
 public struct DocumentFiles: Sendable {
     public let root: URL
 
@@ -25,6 +25,27 @@ public struct DocumentFiles: Sendable {
         try FileManager.default.createDirectory(at: directory(for: id), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: source, to: destination)
         return destination
+    }
+
+    public func formURL(for id: UUID) -> URL {
+        directory(for: id).appending(path: "form.json")
+    }
+
+    /// Filled-in form values by field name; empty when nothing has been filled in yet.
+    public func loadFormValues(for id: UUID) throws -> [String: String] {
+        let url = formURL(for: id)
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return [:] }
+        return try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url))
+    }
+
+    /// Writes atomically so a crash mid-save keeps the previous values. Empty values remove the file.
+    public func saveFormValues(_ values: [String: String], for id: UUID) throws {
+        let url = formURL(for: id)
+        guard !values.isEmpty else { return try removeIfPresent(url) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try FileManager.default.createDirectory(at: directory(for: id), withIntermediateDirectories: true)
+        try encoder.encode(values).write(to: url, options: .atomic)
     }
 
     public func inkURL(for id: UUID, page: Int) -> URL {
@@ -90,7 +111,7 @@ public struct DocumentFiles: Sendable {
         pageDirectory("ink", for: id)
     }
 
-    private func removeIfPresent(_ url: URL) throws {
+    func removeIfPresent(_ url: URL) throws {
         guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return }
         try FileManager.default.removeItem(at: url)
     }

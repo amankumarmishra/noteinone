@@ -8,6 +8,8 @@ import SwiftUI
 struct PageCanvasView: UIViewRepresentable {
     /// Owned by the reader, which also asks it to insert pages.
     let coordinator: InkCoordinator
+    /// Nil when the PDF has no form fields.
+    let forms: FormCoordinator?
     let pdf: PDFDocument
     let isDrawing: Bool
     let isHorizontal: Bool
@@ -25,6 +27,7 @@ struct PageCanvasView: UIViewRepresentable {
         pdfView.pageOverlayViewProvider = context.coordinator
         pdfView.document = pdf
         context.coordinator.pdfView = pdfView
+        forms?.observeEdits(in: pdfView)
         return container
     }
 
@@ -82,7 +85,7 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
     private var hasWideMargin = false
     /// Pages on screen and their canvases. Keyed by page object, not number, so inserting a page
     /// doesn't attach ink to the wrong page; the page number is looked up when saving.
-    private var visible: [ObjectIdentifier: (page: PDFPage, canvas: PKCanvasView)] = [:]
+    private(set) var visible: [ObjectIdentifier: (page: PDFPage, canvas: PKCanvasView)] = [:]
     /// Unsaved pages, each with a short debounce so a save doesn't run on every stroke.
     private var pendingSaves: [ObjectIdentifier: Task<Void, Never>] = [:]
     /// Each page's own boxes, kept so the wide margin can be removed again.

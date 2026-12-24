@@ -1,5 +1,6 @@
 import NoteinoneCore
 import PDFKit
+import PencilKit
 import SwiftUI
 
 /// One document pane: a header row with its controls, then the pages. Two panes sit side by side in split view.
@@ -9,6 +10,8 @@ struct ReaderView: View {
     @State private var document: Document?
     @State private var pdf: PDFDocument?
     @State private var ink: InkCoordinator?
+    @State private var forms: FormCoordinator?
+    @State private var placingSignature: PKDrawing?
     @State private var loadError: String?
     @State private var isDrawing = false
     @AppStorage("readerShowsThumbnails") private var showsThumbnails = false
@@ -21,6 +24,7 @@ struct ReaderView: View {
             content
         }
         .task(id: documentID) { load() }
+        .onDisappear { forms?.save() }
     }
 
     @ViewBuilder
@@ -34,9 +38,10 @@ struct ReaderView: View {
                     Divider()
                 }
                 PageCanvasView(
-                    coordinator: ink, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
+                    coordinator: ink, forms: forms, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
                     hasWideMargin: document.hasWideMargin, pageCount: document.pageCount
                 )
+                .overlay { SignaturePlacementOverlay(signature: $placingSignature, ink: ink) }
             }
             .ignoresSafeArea(edges: .bottom)
         } else if let loadError {
@@ -76,6 +81,7 @@ struct ReaderView: View {
             } label: {
                 Label("View Options", systemImage: "ellipsis.circle")
             }
+            SignaturesButton { placingSignature = $0 }
             Toggle(isOn: $isDrawing) {
                 Label("Draw", systemImage: "pencil.tip.crop.circle")
             }
@@ -103,7 +109,9 @@ struct ReaderView: View {
             return
         }
         do {
-            pdf = try ReaderDocument.load(found, files: library.files)
+            let loaded = try ReaderDocument.load(found, files: library.files)
+            forms = FormCoordinator(pdf: loaded, documentID: found.id, library: library)
+            pdf = loaded
             ink = InkCoordinator(documentID: found.id, library: library)
             document = found
             library.markOpened(found)
