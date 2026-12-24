@@ -66,3 +66,39 @@ struct DocumentFilesTests {
         #expect(try files.loadInk(for: id, page: 0) == nil)
     }
 }
+
+struct AnnotationFilesTests {
+    @Test func annotationsAreSavedPerPageAndRemovedWithTheDocument() throws {
+        let sandbox = FileManager.default.temporaryDirectory.appending(path: "noteinone-annotations-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+        let files = DocumentFiles(root: sandbox)
+        let id = UUID()
+        let lines = [CGRect(x: 72, y: 700, width: 400, height: 14), CGRect(x: 72, y: 684, width: 220, height: 14)]
+        let highlight = PageAnnotation(kind: .highlight, colour: .yellow, bounds: lines[0].union(lines[1]), lines: lines)
+        let callout = PageAnnotation(
+            kind: .callout, colour: .red, bounds: CGRect(x: 300, y: 500, width: 200, height: 60),
+            text: "Check this", anchor: CGPoint(x: 250, y: 450)
+        )
+
+        #expect(try files.loadAnnotations(for: id, page: 0).isEmpty)
+        try files.saveAnnotations([highlight, callout], for: id, page: 0)
+        try files.saveAnnotations([callout], for: id, page: 3)
+        #expect(try files.loadAnnotations(for: id, page: 0) == [highlight, callout])
+        #expect(try files.loadAnnotations(for: id, page: 3) == [callout])
+
+        try files.saveAnnotations([], for: id, page: 3)
+        #expect(!FileManager.default.fileExists(atPath: files.annotationsURL(for: id, page: 3).path(percentEncoded: false)))
+
+        try files.removeFiles(for: id)
+        #expect(try files.loadAnnotations(for: id, page: 0).isEmpty)
+    }
+
+    @Test func calloutArrowLeavesFromTheBoxEdgeNearestItsAnchor() {
+        var callout = PageAnnotation(kind: .callout, colour: .blue, bounds: CGRect(x: 100, y: 100, width: 200, height: 50))
+        #expect(callout.calloutStart == nil)
+        callout.anchor = CGPoint(x: 50, y: 125)
+        #expect(callout.calloutStart == CGPoint(x: 100, y: 125))
+        callout.anchor = CGPoint(x: 400, y: 20)
+        #expect(callout.calloutStart == CGPoint(x: 300, y: 100))
+    }
+}

@@ -8,6 +8,7 @@ import SwiftUI
 struct PageCanvasView: UIViewRepresentable {
     /// Owned by the reader, which also asks it to insert pages.
     let coordinator: InkCoordinator
+    let markup: MarkupController
     let pdf: PDFDocument
     let isDrawing: Bool
     let isHorizontal: Bool
@@ -26,6 +27,7 @@ struct PageCanvasView: UIViewRepresentable {
         pdfView.pageOverlayViewProvider = context.coordinator
         pdfView.document = pdf
         context.coordinator.pdfView = pdfView
+        markup.attach(to: pdfView)
         return container
     }
 
@@ -49,7 +51,7 @@ struct PageCanvasView: UIViewRepresentable {
 /// Hosts the page view and its thumbnail strip. It is also the tool picker's first responder,
 /// so the picker stays up while page canvases come and go during scrolling.
 final class ReaderContainerView: UIView {
-    let pdfView = PDFView()
+    let pdfView = MarkupPDFView()
     let thumbnailView = PDFThumbnailView()
 
     override init(frame: CGRect) {

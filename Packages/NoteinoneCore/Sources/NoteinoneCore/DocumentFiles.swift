@@ -1,7 +1,8 @@
 import Foundation
 
-/// File storage: `<root>/docs/<id>/source.pdf` for imported PDFs and `<root>/ink/<id>/<page>.drawing` for ink.
-/// The imported original is never modified; ink is stored per page beside it.
+/// File storage: `<root>/docs/<id>/source.pdf` for imported PDFs, `<root>/ink/<id>/<page>.drawing` for ink and
+/// `<root>/annotations/<id>/<page>.data` for markup. The imported original is never modified;
+/// ink and markup are stored per page beside it.
 public struct DocumentFiles: Sendable {
     public let root: URL
 
@@ -56,13 +57,37 @@ public struct DocumentFiles: Sendable {
         }
     }
 
+    public func annotationsURL(for id: UUID, page: Int) -> URL {
+        annotationsDirectory(for: id).appending(path: "\(page).data")
+    }
+
+    /// The page's markup, as JSON-encoded `PageAnnotation`s. Empty when the page has none.
+    public func loadAnnotations(for id: UUID, page: Int) throws -> [PageAnnotation] {
+        let url = annotationsURL(for: id, page: page)
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return [] }
+        return try JSONDecoder().decode([PageAnnotation].self, from: Data(contentsOf: url))
+    }
+
+    /// Writes atomically, like ink. An empty list removes the page's file.
+    public func saveAnnotations(_ annotations: [PageAnnotation], for id: UUID, page: Int) throws {
+        let url = annotationsURL(for: id, page: page)
+        guard !annotations.isEmpty else { return try removeIfPresent(url) }
+        try FileManager.default.createDirectory(at: annotationsDirectory(for: id), withIntermediateDirectories: true)
+        try JSONEncoder().encode(annotations).write(to: url, options: .atomic)
+    }
+
     public func removeFiles(for id: UUID) throws {
         try removeIfPresent(directory(for: id))
         try removeIfPresent(inkDirectory(for: id))
+        try removeIfPresent(annotationsDirectory(for: id))
     }
 
     private func inkDirectory(for id: UUID) -> URL {
         root.appending(path: "ink/\(id.uuidString)", directoryHint: .isDirectory)
+    }
+
+    private func annotationsDirectory(for id: UUID) -> URL {
+        root.appending(path: "annotations/\(id.uuidString)", directoryHint: .isDirectory)
     }
 
     private func removeIfPresent(_ url: URL) throws {

@@ -9,29 +9,44 @@ enum ReaderDocument {
     static let notebookPageSize = CGSize(width: 612, height: 792)
 
     enum LoadError: LocalizedError {
-        case unreadable, locked
+        case unreadable, locked, unreadableMarkup(page: Int)
 
         var errorDescription: String? {
             switch self {
             case .unreadable: "This PDF can't be opened. The file may be damaged."
             case .locked: "This PDF is password-protected. Opening protected PDFs isn't supported yet."
+            case .unreadableMarkup(let page): "The markup on page \(page) can't be read. The file may be damaged."
             }
         }
     }
 
+    /// The document's pages with the user's markup attached, so everything built on them shows it.
     static func load(_ document: Document, files: DocumentFiles) throws -> PDFDocument {
+        let pdf: PDFDocument
         switch document.kind {
         case .pdf:
-            guard let pdf = PDFDocument(url: files.pdfURL(for: document.id)) else { throw LoadError.unreadable }
-            guard !pdf.isLocked else { throw LoadError.locked }
-            return pdf
+            guard let source = PDFDocument(url: files.pdfURL(for: document.id)) else { throw LoadError.unreadable }
+            guard !source.isLocked else { throw LoadError.locked }
+            pdf = source
         case .notebook:
-            let pdf = PDFDocument()
+            pdf = PDFDocument()
             for index in 0..<document.pageCount {
                 pdf.insert(notebookPage(document), at: index)
             }
-            return pdf
         }
+        for index in 0..<pdf.pageCount {
+            guard let page = pdf.page(at: index) else { continue }
+            let markup: [PageAnnotation]
+            do {
+                markup = try files.loadAnnotations(for: document.id, page: index)
+            } catch {
+                throw LoadError.unreadableMarkup(page: index + 1)
+            }
+            for annotation in markup.flatMap(\.pdfAnnotations) {
+                page.addAnnotation(annotation)
+            }
+        }
+        return pdf
     }
 
     static func notebookPage(_ document: Document) -> PDFPage {

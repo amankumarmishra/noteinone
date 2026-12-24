@@ -9,6 +9,7 @@ struct ReaderView: View {
     @State private var document: Document?
     @State private var pdf: PDFDocument?
     @State private var ink: InkCoordinator?
+    @State private var markup: MarkupController?
     @State private var loadError: String?
     @State private var isDrawing = false
     @AppStorage("readerShowsThumbnails") private var showsThumbnails = false
@@ -25,9 +26,9 @@ struct ReaderView: View {
 
     @ViewBuilder
     private var content: some View {
-        if let document, let pdf, let ink {
+        if let document, let pdf, let ink, let markup {
             PageCanvasView(
-                coordinator: ink, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
+                coordinator: ink, markup: markup, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
                 showsThumbnails: showsThumbnails, hasWideMargin: document.hasWideMargin, pageCount: document.pageCount
             )
             .ignoresSafeArea(edges: .bottom)
@@ -65,6 +66,9 @@ struct ReaderView: View {
             } label: {
                 Label("View Options", systemImage: "ellipsis.circle")
             }
+            if let markup {
+                MarkupMenu(markup: markup)
+            }
             Toggle(isOn: $isDrawing) {
                 Label("Draw", systemImage: "pencil.tip.crop.circle")
             }
@@ -94,6 +98,7 @@ struct ReaderView: View {
         do {
             pdf = try ReaderDocument.load(found, files: library.files)
             ink = InkCoordinator(documentID: found.id, library: library)
+            markup = MarkupController(documentID: found.id, library: library)
             document = found
             library.markOpened(found)
         } catch {
