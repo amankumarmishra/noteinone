@@ -9,16 +9,18 @@ enum ReaderDocument {
     static let notebookPageSize = CGSize(width: 612, height: 792)
 
     enum LoadError: LocalizedError {
-        case unreadable, locked
+        case unreadable, locked, unreadableMarkup(page: Int)
 
         var errorDescription: String? {
             switch self {
             case .unreadable: "This PDF can't be opened. The file may be damaged."
             case .locked: "This PDF is password-protected. Opening protected PDFs isn't supported yet."
+            case .unreadableMarkup(let page): "The markup on page \(page) can't be read. The file may be damaged."
             }
         }
     }
 
+    /// The document's pages with the user's markup attached, so everything built on them shows it.
     static func load(_ document: Document, files: DocumentFiles) throws -> PDFDocument {
         let pdf: PDFDocument
         switch document.kind {
@@ -30,6 +32,18 @@ enum ReaderDocument {
             pdf = PDFDocument()
         }
         arrange(pdf, as: document.pages)
+        for index in 0..<pdf.pageCount {
+            guard let page = pdf.page(at: index) else { continue }
+            let markup: [PageAnnotation]
+            do {
+                markup = try files.loadAnnotations(for: document.id, page: index)
+            } catch {
+                throw LoadError.unreadableMarkup(page: index + 1)
+            }
+            for annotation in markup.flatMap(\.pdfAnnotations) {
+                page.addAnnotation(annotation)
+            }
+        }
         return pdf
     }
 
@@ -76,5 +90,9 @@ private final class TemplatePDFPage: PDFPage {
         context.scaleBy(x: 1, y: -1)
         template.drawLines(in: context, size: CGSize(width: ReaderDocument.notebookPageSize.width, height: bounds.height))
         context.restoreGState()
+        // This override replaces PDFKit's own page drawing, which is what normally draws the annotations.
+        for annotation in annotations {
+            annotation.draw(with: box, in: context)
+        }
     }
 }

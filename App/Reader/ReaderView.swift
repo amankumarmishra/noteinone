@@ -12,6 +12,7 @@ struct ReaderView: View {
     @State private var ink: InkCoordinator?
     @State private var forms: FormCoordinator?
     @State private var placingSignature: PKDrawing?
+    @State private var markup: MarkupController?
     @State private var loadError: String?
     @State private var isDrawing = false
     @AppStorage("readerShowsThumbnails") private var showsThumbnails = false
@@ -29,7 +30,7 @@ struct ReaderView: View {
 
     @ViewBuilder
     private var content: some View {
-        if let document, let pdf, let ink {
+        if let document, let pdf, let ink, let markup {
             HStack(spacing: 0) {
                 if showsThumbnails {
                     PageSidebar(
@@ -38,7 +39,7 @@ struct ReaderView: View {
                     Divider()
                 }
                 PageCanvasView(
-                    coordinator: ink, forms: forms, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
+                    coordinator: ink, forms: forms, markup: markup, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
                     hasWideMargin: document.hasWideMargin, pageCount: document.pageCount
                 )
                 .overlay { SignaturePlacementOverlay(signature: $placingSignature, ink: ink) }
@@ -82,6 +83,9 @@ struct ReaderView: View {
                 Label("View Options", systemImage: "ellipsis.circle")
             }
             SignaturesButton { placingSignature = $0 }
+            if let markup {
+                MarkupMenu(markup: markup)
+            }
             Toggle(isOn: $isDrawing) {
                 Label("Draw", systemImage: "pencil.tip.crop.circle")
             }
@@ -113,6 +117,7 @@ struct ReaderView: View {
             forms = FormCoordinator(pdf: loaded, documentID: found.id, library: library)
             pdf = loaded
             ink = InkCoordinator(documentID: found.id, library: library)
+            markup = MarkupController(documentID: found.id, library: library)
             document = found
             library.markOpened(found)
         } catch {

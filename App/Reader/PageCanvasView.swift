@@ -10,6 +10,7 @@ struct PageCanvasView: UIViewRepresentable {
     let coordinator: InkCoordinator
     /// Nil when the PDF has no form fields.
     let forms: FormCoordinator?
+    let markup: MarkupController
     let pdf: PDFDocument
     let isDrawing: Bool
     let isHorizontal: Bool
@@ -28,6 +29,7 @@ struct PageCanvasView: UIViewRepresentable {
         pdfView.document = pdf
         context.coordinator.pdfView = pdfView
         forms?.observeEdits(in: pdfView)
+        markup.attach(to: pdfView)
         return container
     }
 
@@ -50,7 +52,7 @@ struct PageCanvasView: UIViewRepresentable {
 /// Hosts the page view. It is also the tool picker's first responder,
 /// so the picker stays up while page canvases come and go during scrolling.
 final class ReaderContainerView: UIView {
-    let pdfView = PDFView()
+    let pdfView = MarkupPDFView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -90,6 +92,8 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
     private var pendingSaves: [ObjectIdentifier: Task<Void, Never>] = [:]
     /// Each page's own boxes, kept so the wide margin can be removed again.
     private var originalBoxes: [ObjectIdentifier: (media: CGRect, crop: CGRect)] = [:]
+    /// When the current ink stroke began, so the next drawing change is known to be that stroke and not an undo.
+    private var inkStrokeBegan: Date?
 
     init(documentID: UUID, library: LibraryModel) {
         self.documentID = documentID
@@ -131,13 +135,38 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
         visible[key] = nil
     }
 
+    func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
+        inkStrokeBegan = canvasView.tool is PKInkingTool ? .now : nil
+    }
+
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         guard let key = visible.first(where: { $0.value.canvas === canvasView })?.key else { return }
+        if let began = inkStrokeBegan {
+            inkStrokeBegan = nil
+            straightenHeldStroke(on: canvasView, begunAt: began)
+        }
         pendingSaves[key]?.cancel()
         pendingSaves[key] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             self?.save(key)
+        }
+    }
+
+    /// Hold-to-snap: a pen or marker stroke that ended with the Pencil held still becomes a straight line.
+    private func straightenHeldStroke(on canvas: PKCanvasView, begunAt began: Date) {
+        // The stroke's creation date is the touch's, a moment before the delegate hears of it.
+        guard let stroke = canvas.drawing.strokes.last, stroke.path.creationDate > began.addingTimeInterval(-1),
+              let straight = canvas.drawing.straighteningLastStroke(liftedAt: .now) else { return }
+        replaceDrawing(of: canvas, with: straight)
+    }
+
+    /// Undoing puts the previous drawing back, so the first undo after a snap restores the freehand stroke.
+    private func replaceDrawing(of canvas: PKCanvasView, with drawing: PKDrawing) {
+        let previous = canvas.drawing
+        canvas.drawing = drawing
+        canvas.undoManager?.registerUndo(withTarget: canvas) { [weak self] canvas in
+            self?.replaceDrawing(of: canvas, with: previous)
         }
     }
 
