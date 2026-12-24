@@ -33,6 +33,8 @@ public struct Document: Codable, Hashable, Identifiable, Sendable, FetchableReco
     /// Notebooks only.
     public var template: PageTemplate?
     public var pageCount: Int
+    /// The pages in display order; always `pageCount` long. Change it with `AppDatabase.editPages`.
+    public var pages: [PageSlot]
     public var isFavorite: Bool
     /// Extends every page to the right so there is room to write beside the content.
     public var hasWideMargin: Bool

@@ -165,9 +165,9 @@ final class LibraryModel {
         perform { try database.document(id) } ?? nil
     }
 
-    /// Returns the new page count, or nil when it failed.
-    func insertNotebookPage(_ id: UUID, at index: Int, pageCount: Int) -> Int? {
-        perform { try database.insertNotebookPage(id, at: index, pageCount: pageCount, files: files) }
+    /// Returns the updated document, or nil when it failed.
+    func editPages(_ id: UUID, _ edit: PageEdit) -> Document? {
+        perform { try database.editPages(id, edit, files: files) }
     }
 
     /// Returns whether the change was saved.

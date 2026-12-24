@@ -81,13 +81,11 @@ struct LibraryTests {
         #expect(try items(.all).isEmpty)
     }
 
-    @Test func notebookPagesMarginAndEditsAreSaved() throws {
+    @Test func notebookMarginAndEditsAreSaved() throws {
         let doc = try db.createNotebook(title: "Lab", cover: .green, template: .grid, now: Date(timeIntervalSince1970: 1))
         let other = try db.createNotebook(title: "Other", cover: .green, template: .grid, now: Date(timeIntervalSince1970: 2))
 
-        #expect(try db.addNotebookPage(doc.id) == 2)
         try db.setWideMargin(doc.id, true)
-        #expect(try db.document(doc.id)?.pageCount == 2)
         #expect(try db.document(doc.id)?.hasWideMargin == true)
 
         try db.markEdited(other.id, at: Date(timeIntervalSince1970: 3))

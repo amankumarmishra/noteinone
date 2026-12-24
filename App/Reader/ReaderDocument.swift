@@ -20,22 +20,40 @@ enum ReaderDocument {
     }
 
     static func load(_ document: Document, files: DocumentFiles) throws -> PDFDocument {
+        let pdf: PDFDocument
         switch document.kind {
         case .pdf:
-            guard let pdf = PDFDocument(url: files.pdfURL(for: document.id)) else { throw LoadError.unreadable }
-            guard !pdf.isLocked else { throw LoadError.locked }
-            return pdf
+            guard let source = PDFDocument(url: files.pdfURL(for: document.id)) else { throw LoadError.unreadable }
+            guard !source.isLocked else { throw LoadError.locked }
+            pdf = source
         case .notebook:
-            let pdf = PDFDocument()
-            for index in 0..<document.pageCount {
-                pdf.insert(notebookPage(document), at: index)
-            }
-            return pdf
+            pdf = PDFDocument()
         }
+        arrange(pdf, as: document.pages)
+        return pdf
     }
 
-    static func notebookPage(_ document: Document) -> PDFPage {
-        TemplatePDFPage(template: document.template ?? .blank)
+    static func templatePage(_ template: PageTemplate) -> PDFPage {
+        TemplatePDFPage(template: template)
+    }
+
+    /// Puts the pages in display order, in memory only: the stored PDF is never rewritten.
+    private static func arrange(_ pdf: PDFDocument, as pages: [PageSlot]) {
+        // An untouched PDF keeps PDFKit's lazily loaded pages.
+        guard pages != (0..<pdf.pageCount).map(PageSlot.source) else { return }
+        let source = (0..<pdf.pageCount).compactMap(pdf.page(at:))
+        for index in source.indices.reversed() {
+            pdf.removePage(at: index)
+        }
+        for slot in pages {
+            let page = switch slot {
+            case .source(let index) where source.indices.contains(index): source[index]
+            // A missing source page becomes blank, so later pages keep their numbers and their ink.
+            case .source: templatePage(.blank)
+            case .template(let template): templatePage(template)
+            }
+            pdf.insert(page, at: pdf.pageCount)
+        }
     }
 }
 

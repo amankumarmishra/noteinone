@@ -11,7 +11,6 @@ struct PageCanvasView: UIViewRepresentable {
     let pdf: PDFDocument
     let isDrawing: Bool
     let isHorizontal: Bool
-    let showsThumbnails: Bool
     let hasWideMargin: Bool
     /// Passed so a notebook page added while the margin is wide gets widened too.
     let pageCount: Int
@@ -36,7 +35,6 @@ struct PageCanvasView: UIViewRepresentable {
             pdfView.displayDirection = direction
             pdfView.layoutDocumentView()
         }
-        container.thumbnailView.isHidden = !showsThumbnails
         context.coordinator.setWideMargin(hasWideMargin)
         context.coordinator.setDrawing(isDrawing, responder: container)
     }
@@ -46,31 +44,23 @@ struct PageCanvasView: UIViewRepresentable {
     }
 }
 
-/// Hosts the page view and its thumbnail strip. It is also the tool picker's first responder,
+/// Hosts the page view. It is also the tool picker's first responder,
 /// so the picker stays up while page canvases come and go during scrolling.
 final class ReaderContainerView: UIView {
     let pdfView = PDFView()
-    let thumbnailView = PDFThumbnailView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         pdfView.autoScales = true
         pdfView.displayMode = .singlePageContinuous
         pdfView.backgroundColor = .secondarySystemBackground
-        thumbnailView.pdfView = pdfView
-        thumbnailView.layoutMode = .vertical
-        thumbnailView.thumbnailSize = CGSize(width: 72, height: 96)
-        thumbnailView.backgroundColor = .systemBackground
-        thumbnailView.widthAnchor.constraint(equalToConstant: 104).isActive = true
-
-        let stack = UIStackView(arrangedSubviews: [thumbnailView, pdfView])
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
+        pdfView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(pdfView)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: topAnchor),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor)
+            pdfView.topAnchor.constraint(equalTo: topAnchor),
+            pdfView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            pdfView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            pdfView.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
     }
 
@@ -215,20 +205,43 @@ final class InkCoordinator: NSObject, @preconcurrency PDFPageOverlayViewProvider
         pdfView.layoutDocumentView()
     }
 
-    // MARK: Notebook pages
+    // MARK: Page edits
 
-    /// Adds a page in the notebook's style at the end, or right after the page on screen,
-    /// and scrolls to it. Returns the new page count, or nil when it couldn't be saved.
-    func addNotebookPage(_ document: Document, afterCurrentPage: Bool) -> Int? {
-        guard let pdfView, let pdf = pdfView.document else { return nil }
-        var index = pdf.pageCount
-        if afterCurrentPage, let current = pdfView.currentPage {
-            index = pdf.index(for: current) + 1
-        }
-        guard let count = library.insertNotebookPage(document.id, at: index, pageCount: pdf.pageCount) else { return nil }
-        let page = ReaderDocument.notebookPage(document)
+    var currentPageIndex: Int? {
+        guard let pdfView, let page = pdfView.currentPage else { return nil }
+        return pdfView.document?.index(for: page)
+    }
+
+    /// Inserts a template page and scrolls to it. Returns the updated document, or nil when it couldn't be saved.
+    func insertPage(_ template: PageTemplate, at index: Int) -> Document? {
+        guard let pdfView, let pdf = pdfView.document,
+              let document = persist(.insert(.template(template), index: index)) else { return nil }
+        let page = ReaderDocument.templatePage(template)
         pdf.insert(page, at: index)
         pdfView.go(to: page)
-        return count
+        return document
+    }
+
+    func movePage(from: Int, to destination: Int) -> Document? {
+        guard let pdf = pdfView?.document, let page = pdf.page(at: from),
+              let document = persist(.move(from: from, destination: destination)) else { return nil }
+        pdf.removePage(at: from)
+        pdf.insert(page, at: destination)
+        return document
+    }
+
+    func deletePage(at index: Int) -> Document? {
+        guard let pdf = pdfView?.document, let page = pdf.page(at: index),
+              let document = persist(.delete(index: index)) else { return nil }
+        originalBoxes[ObjectIdentifier(page)] = nil
+        pdf.removePage(at: index)
+        return document
+    }
+
+    /// Saves the edit and renumbers the page files before the pages on screen change, so canvases
+    /// recreated by PDFKit load the renumbered ink.
+    private func persist(_ edit: PageEdit) -> Document? {
+        saveAll() // pending ink is written under its page's current number before the files are renumbered
+        return library.editPages(documentID, edit)
     }
 }

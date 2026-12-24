@@ -26,10 +26,18 @@ struct ReaderView: View {
     @ViewBuilder
     private var content: some View {
         if let document, let pdf, let ink {
-            PageCanvasView(
-                coordinator: ink, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
-                showsThumbnails: showsThumbnails, hasWideMargin: document.hasWideMargin, pageCount: document.pageCount
-            )
+            HStack(spacing: 0) {
+                if showsThumbnails {
+                    PageSidebar(
+                        coordinator: ink, pdf: pdf, pages: document.pages, hasWideMargin: document.hasWideMargin
+                    ) { self.document = $0 }
+                    Divider()
+                }
+                PageCanvasView(
+                    coordinator: ink, pdf: pdf, isDrawing: isDrawing, isHorizontal: isHorizontal,
+                    hasWideMargin: document.hasWideMargin, pageCount: document.pageCount
+                )
+            }
             .ignoresSafeArea(edges: .bottom)
         } else if let loadError {
             ContentUnavailableView("Can't open this document", systemImage: "doc.questionmark", description: Text(loadError))
@@ -47,17 +55,17 @@ struct ReaderView: View {
                 .font(.headline)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if document?.kind == .notebook {
-                Menu {
-                    Button("Add Page at End", systemImage: "plus.rectangle.portrait") { addPage(afterCurrentPage: false) }
-                    Button("Insert Page After This One", systemImage: "rectangle.portrait.badge.plus") {
-                        addPage(afterCurrentPage: true)
-                    }
-                } label: {
-                    Label("Add Page", systemImage: "plus")
-                } primaryAction: {
-                    addPage(afterCurrentPage: false)
+            Menu {
+                Menu("Add Page at End", systemImage: "plus.rectangle.portrait") {
+                    PageTemplateButtons { addPage($0, afterCurrentPage: false) }
                 }
+                Menu("Insert Page After This One", systemImage: "rectangle.portrait.badge.plus") {
+                    PageTemplateButtons { addPage($0, afterCurrentPage: true) }
+                }
+            } label: {
+                Label("Add Page", systemImage: "plus")
+            } primaryAction: {
+                addPage(document?.template ?? .blank, afterCurrentPage: false)
             }
             Menu {
                 Toggle("Scroll Horizontally", systemImage: "arrow.left.and.right", isOn: $isHorizontal)
@@ -101,9 +109,11 @@ struct ReaderView: View {
         }
     }
 
-    /// The "+" button appends; holding it offers inserting after the page on screen.
-    private func addPage(afterCurrentPage: Bool) {
-        guard let document, let count = ink?.addNotebookPage(document, afterCurrentPage: afterCurrentPage) else { return }
-        self.document?.pageCount = count
+    /// The "+" button appends a page in the notebook's template; holding it offers a template and inserting
+    /// after the page on screen.
+    private func addPage(_ template: PageTemplate, afterCurrentPage: Bool) {
+        guard let ink, let pdf else { return }
+        let index = afterCurrentPage ? (ink.currentPageIndex ?? pdf.pageCount - 1) + 1 : pdf.pageCount
+        if let updated = ink.insertPage(template, at: index) { document = updated }
     }
 }
