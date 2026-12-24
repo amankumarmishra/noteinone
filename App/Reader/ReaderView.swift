@@ -61,6 +61,7 @@ struct ReaderView: View {
                 .font(.headline)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            RecognitionStatus(documentID: documentID)
             Menu {
                 Menu("Add Page at End", systemImage: "plus.rectangle.portrait") {
                     PageTemplateButtons { addPage($0, afterCurrentPage: false) }
@@ -120,6 +121,7 @@ struct ReaderView: View {
             markup = MarkupController(documentID: found.id, library: library)
             document = found
             library.markOpened(found)
+            library.textRecognizer.enqueue(found.id)
         } catch {
             loadError = error.localizedDescription
         }

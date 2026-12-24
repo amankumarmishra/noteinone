@@ -61,6 +61,16 @@ public struct AppDatabase: Sendable {
             }
         }
         migrator.registerMigration("v3-pageMap", migrate: migratePageMap)
+        migrator.registerMigration("v3-pageText") { db in
+            try db.create(table: "pageText") { table in
+                table.column("documentID", .blob).notNull().references("document", onDelete: .cascade)
+                table.column("pageIndex", .integer).notNull()
+                table.column("text", .text).notNull()
+                table.column("source", .text).notNull()
+                table.column("recognisedAt", .datetime).notNull()
+                table.primaryKey(["documentID", "pageIndex"])
+            }
+        }
         return migrator
     }
 }

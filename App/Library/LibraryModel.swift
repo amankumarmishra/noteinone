@@ -18,14 +18,17 @@ final class LibraryModel {
 
     let database: AppDatabase
     let files: DocumentFiles
+    let textRecognizer: TextRecognizer
     @ObservationIgnored private var itemsTask: Task<Void, Never>?
     private let thumbnails = NSCache<NSUUID, UIImage>()
 
     init(database: AppDatabase, files: DocumentFiles) {
         self.database = database
         self.files = files
+        textRecognizer = TextRecognizer(database: database, files: files)
         observeItems()
         observeSidebar()
+        textRecognizer.resumeUnfinished()
     }
 
     /// The library lives in Application Support: private to the app and included in device backups.
@@ -139,6 +142,7 @@ final class LibraryModel {
             try? files.removeFiles(for: id)
             throw error
         }
+        textRecognizer.enqueue(id)
     }
 
     func rename(_ document: Document, to title: String) {
