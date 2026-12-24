@@ -153,6 +153,7 @@ private struct DocumentCard: View {
                 .font(.headline)
                 .lineLimit(2)
             MetaLine(item: item)
+            RecognitionStatus(documentID: item.document.id)
         }
         .frame(width: 180, alignment: .leading)
         .contentShape(.rect)
@@ -170,6 +171,7 @@ private struct DocumentRow: View {
             Text(item.document.title)
                 .font(.body)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            RecognitionStatus(documentID: item.document.id)
             MetaLine(item: item)
         }
         .accessibilityElement(children: .combine)

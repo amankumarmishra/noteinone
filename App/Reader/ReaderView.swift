@@ -47,6 +47,7 @@ struct ReaderView: View {
                 .font(.headline)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            RecognitionStatus(documentID: documentID)
             if document?.kind == .notebook {
                 Menu {
                     Button("Add Page at End", systemImage: "plus.rectangle.portrait") { addPage(afterCurrentPage: false) }
@@ -96,6 +97,7 @@ struct ReaderView: View {
             ink = InkCoordinator(documentID: found.id, library: library)
             document = found
             library.markOpened(found)
+            library.textRecognizer.enqueue(found.id)
         } catch {
             loadError = error.localizedDescription
         }
